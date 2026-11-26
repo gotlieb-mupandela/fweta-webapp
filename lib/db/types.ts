@@ -145,6 +145,8 @@ export type Profile = {
   } | null;
 };
 
+export type PayModel = "cpm" | "pool" | "per_post";
+
 export type CampaignAsset = {
   id: string;
   label: string;
@@ -167,8 +169,11 @@ export type Campaign = {
   minPayoutCents: number;
   /** Qualified views (after the submission baseline) required before review. */
   minViews: number;
-  /** CPM pays per 1,000 views. A pool splits the reserved budget at the close. */
-  payModel: "cpm" | "pool";
+  /**
+   * CPM pays per 1,000 views. A pool splits the reserved budget at the close.
+   * Per post pays maxPayoutPerSubmissionCents, flat, for each approved clip.
+   */
+  payModel: PayModel;
   /** ISO country codes whose audience the brand is paying for. */
   countries: string[];
   /** Platform fee cash locked at launch. Charged only as views are paid. */

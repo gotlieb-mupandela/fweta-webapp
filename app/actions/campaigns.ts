@@ -1,5 +1,7 @@
 "use server";
 
+import { notifyCampaignLive } from "@/lib/notifications/events";
+import { safeNotify } from "@/lib/notifications/safe";
 import { revalidatePath } from "next/cache";
 
 import { getSession, requireSession } from "@/lib/auth/session";
@@ -59,7 +61,8 @@ export async function createCampaignAction(raw: unknown) {
     status: parsed.data.status ?? "draft",
     budgetTotalCents: parsed.data.budgetTotalCents,
     budgetSpentCents: 0,
-    cpmCents: parsed.data.cpmCents,
+    // Per post and pool campaigns do not pay per 1,000 views.
+    cpmCents: (parsed.data.payModel ?? "cpm") === "cpm" ? parsed.data.cpmCents : 0,
     maxPayoutPerSubmissionCents: parsed.data.maxPayoutPerSubmissionCents,
     platforms: parsed.data.platforms,
     requirements: parsed.data.requirements ?? "",
@@ -67,7 +70,7 @@ export async function createCampaignAction(raw: unknown) {
     assets: [],
     minPayoutCents: 0,
     minViews: 0,
-    payModel: "cpm",
+    payModel: parsed.data.payModel ?? "cpm",
     countries: ["NA"],
     feeReservedCents: 0,
     feeChargedCents: 0,
@@ -101,6 +104,9 @@ export async function createCampaignAction(raw: unknown) {
   revalidatePath("/dashboard/brand");
   revalidatePath("/dashboard/clipper/campaigns");
   revalidatePath("/campaigns");
+  if (campaign.status === "active") {
+    await safeNotify("campaign.live", () => notifyCampaignLive(campaign.id));
+  }
   return { ok: true as const, id: campaign.id };
 }
 
@@ -122,6 +128,9 @@ export async function updateCampaignAction(id: string, raw: unknown) {
       if (!c) throw new Error("Campaign not found.");
       if (c.brandId !== session.id && !session.roles.includes("admin")) {
         throw new Error("Campaign not found.");
+      }
+      if (updates.payModel && updates.payModel !== c.payModel && c.status !== "draft") {
+        throw new Error("The payment model is fixed once a campaign is published.");
       }
       if (updates.endDate && endDateHasPassed(updates.endDate)) {
         throw new Error("End date must be in the future.");
@@ -148,6 +157,7 @@ export async function setCampaignStatusAction(id: string, status: CampaignStatus
   const session = await requireSession();
   if (!assertBrand(session.roles)) return { ok: false as const, error: "Brand role required." };
 
+  let wentLive = false;
   try {
     await updateStore((s) => {
       const c = s.campaigns.find((x) => x.id === id);
@@ -162,6 +172,7 @@ export async function setCampaignStatusAction(id: string, status: CampaignStatus
       }
       if (status === "active" && c.status !== "active") {
         allocateCampaignFunds(s, c);
+        wentLive = true;
       }
       if (status === "completed" && c.status !== "completed") {
         returnUnusedCampaignFunds(s, c);
@@ -178,6 +189,8 @@ export async function setCampaignStatusAction(id: string, status: CampaignStatus
   revalidatePath("/dashboard/clipper/campaigns");
   revalidatePath("/campaigns");
   revalidatePath(`/campaigns/${id}`);
+  // Dedupe keys are per campaign and person, so a pause and resume does not alert twice.
+  if (wentLive) await safeNotify("campaign.live", () => notifyCampaignLive(id));
   return { ok: true as const };
 }
 

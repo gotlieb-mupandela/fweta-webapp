@@ -1,4 +1,5 @@
 import type { Campaign } from "@/lib/db/types";
+import { parsePayModel } from "@/lib/campaigns/pay-model";
 import { isSocialPlatform } from "@/lib/platforms/guides";
 import { campaignIsDiscoverable, remainingBudgetCents } from "@/lib/rewards/content-rewards";
 import type { SocialPlatform } from "@/types/enums";
@@ -124,7 +125,7 @@ export function toPublicCampaign(campaign: Campaign): PublicCampaign | null {
     category: campaign.category,
     status: campaign.status,
     platforms,
-    payModel: campaign.payModel === "pool" ? "pool" : "cpm",
+    payModel: parsePayModel(campaign.payModel),
     cpmCents: campaign.cpmCents,
     budgetTotalCents: campaign.budgetTotalCents,
     budgetSpentCents: campaign.budgetSpentCents,

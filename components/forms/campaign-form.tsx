@@ -7,7 +7,7 @@ import { createCampaignAction, updateCampaignAction } from "@/app/actions/campai
 import { PostingGuide } from "@/components/platforms/posting-guide";
 import { Button } from "@/components/ui/button";
 import { FieldError, Input, Label, Select, Textarea } from "@/components/ui/input";
-import type { Campaign } from "@/lib/db/types";
+import type { Campaign, PayModel } from "@/lib/db/types";
 import { PLATFORM_LABEL, SOCIAL_PLATFORMS } from "@/lib/social/platforms";
 import type { SocialPlatform } from "@/types/enums";
 
@@ -22,12 +22,21 @@ function nadToCents(value: string) {
 type Props = {
   mode: "create" | "edit";
   campaign?: Campaign;
+  /** Used on create. On edit the campaign's own model wins. */
+  payModel?: PayModel;
   walletAvailableCents?: number;
   budgetLocked?: boolean;
   feeBps?: number;
 };
 
-export function CampaignForm({ mode, campaign, walletAvailableCents }: Props) {
+export function CampaignForm({ mode, campaign, payModel: chosenModel, walletAvailableCents }: Props) {
+  const payModel: PayModel = campaign?.payModel ?? chosenModel ?? "cpm";
+  const [budgetNad, setBudgetNad] = useState(campaign ? (campaign.budgetTotalCents / 100).toFixed(2) : "");
+  const [feeNad, setFeeNad] = useState(campaign ? (campaign.maxPayoutPerSubmissionCents / 100).toFixed(2) : "");
+  const postsCovered =
+    payModel === "per_post" && nadToCents(feeNad) > 0
+      ? Math.floor(nadToCents(budgetNad) / nadToCents(feeNad))
+      : null;
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [intent, setIntent] = useState<"publish" | "draft" | null>(null);
@@ -59,7 +68,8 @@ export function CampaignForm({ mode, campaign, walletAvailableCents }: Props) {
           type: String(fd.get("type") || "clipping") as "clipping" | "ugc",
           category: String(fd.get("category") || ""),
           budgetTotalCents: nadToCents(String(fd.get("budgetTotal") || "")),
-          cpmCents: nadToCents(String(fd.get("cpm") || "")),
+          payModel,
+          cpmCents: payModel === "cpm" ? nadToCents(String(fd.get("cpm") || "")) : 0,
           maxPayoutPerSubmissionCents: nadToCents(String(fd.get("maxPayout") || "")),
           platforms,
           requirements: String(fd.get("requirements") || ""),
@@ -118,9 +128,9 @@ export function CampaignForm({ mode, campaign, walletAvailableCents }: Props) {
           <Input id="category" name="category" required defaultValue={campaign?.category} placeholder="Gaming" />
         </div>
       </div>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className={payModel === "cpm" ? "grid gap-4 sm:grid-cols-3" : "grid gap-4 sm:grid-cols-2"}>
         <div>
-          <Label htmlFor="budgetTotal">Total budget (NAD)</Label>
+          <Label htmlFor="budgetTotal">{payModel === "pool" ? "Pool (NAD)" : "Total budget (NAD)"}</Label>
           <Input
             id="budgetTotal"
             name="budgetTotal"
@@ -128,10 +138,12 @@ export function CampaignForm({ mode, campaign, walletAvailableCents }: Props) {
             step="0.01"
             min="0.01"
             required
-            defaultValue={campaign ? (campaign.budgetTotalCents / 100).toFixed(2) : ""}
+            value={budgetNad}
+            onChange={(e) => setBudgetNad(e.target.value)}
             placeholder="1000.00"
           />
         </div>
+        {payModel === "cpm" ? (
         <div>
           <Label htmlFor="cpm">CPM (NAD)</Label>
           <Input
@@ -145,8 +157,9 @@ export function CampaignForm({ mode, campaign, walletAvailableCents }: Props) {
             placeholder="50.00"
           />
         </div>
+        ) : null}
         <div>
-          <Label htmlFor="maxPayout">Max per video (NAD)</Label>
+          <Label htmlFor="maxPayout">{payModel === "per_post" ? "Pay per video (NAD)" : "Max per video (NAD)"}</Label>
           <Input
             id="maxPayout"
             name="maxPayout"
@@ -154,11 +167,22 @@ export function CampaignForm({ mode, campaign, walletAvailableCents }: Props) {
             step="0.01"
             min="0.01"
             required
-            defaultValue={campaign ? (campaign.maxPayoutPerSubmissionCents / 100).toFixed(2) : ""}
-            placeholder="200.00"
+            value={feeNad}
+            onChange={(e) => setFeeNad(e.target.value)}
+            placeholder={payModel === "per_post" ? "150.00" : "200.00"}
           />
         </div>
       </div>
+      {payModel === "per_post" ? (
+        <p className="-mt-2 text-sm text-muted">
+          Each clip you approve earns this flat fee, whatever its views.
+          {postsCovered !== null ? ` This budget covers ${postsCovered} ${postsCovered === 1 ? "post" : "posts"}.` : ""}
+        </p>
+      ) : payModel === "pool" ? (
+        <p className="-mt-2 text-sm text-muted">
+          The pool is split by views among approved clips when the campaign ends. No clip gets more than the max per video.
+        </p>
+      ) : null}
       <div>
         <Label>Platforms</Label>
         <div className="mt-2 flex flex-wrap gap-2">
@@ -188,11 +212,12 @@ export function CampaignForm({ mode, campaign, walletAvailableCents }: Props) {
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <Label htmlFor="endDate">End date (optional)</Label>
+          <Label htmlFor="endDate">{payModel === "pool" ? "End date (the pool is split then)" : "End date (optional)"}</Label>
           <Input
             id="endDate"
             name="endDate"
             type="date"
+            required={payModel === "pool"}
             min={mode === "create" ? minEndDate : undefined}
             defaultValue={campaign?.endDate?.slice(0, 10) ?? ""}
           />

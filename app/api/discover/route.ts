@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { campaignRateCents } from "@/lib/campaigns/pay-model";
 import { readStore } from "@/lib/db/store";
 import type { Campaign } from "@/lib/db/types";
 import { buildPublicCatalog, remainingBudgetCents } from "@/lib/rewards/content-rewards";
@@ -15,7 +16,7 @@ function card(row: { campaign: Campaign; approvedClips: number; views: number })
     payModel: row.campaign.payModel,
     category: row.campaign.category,
     platforms: row.campaign.platforms,
-    rateCents: row.campaign.payModel === "pool" ? row.campaign.budgetTotalCents : row.campaign.cpmCents,
+    rateCents: campaignRateCents(row.campaign),
     remainingCents: remainingBudgetCents(row.campaign),
     countries: row.campaign.countries,
     endDate: row.campaign.endDate,

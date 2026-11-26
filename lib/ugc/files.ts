@@ -1,8 +1,11 @@
 import { randomUUID } from "crypto";
-import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
 
 import type { UgcFile } from "@/lib/db/types";
+import { type PrivateFileStore, getPrivateFile, putPrivateFile } from "@/lib/storage/private-files";
+
+/** Private bucket in production; `data/ugc` locally. */
+export const UGC_FILE_STORE: PrivateFileStore = { bucket: "ugc-files", dir: "ugc" };
 
 const DIR = path.join(process.cwd(), "data", "ugc");
 const NAME = /^[0-9a-f-]{36}\.(mp4|webm|mov|png|jpg|webp)$/i;
@@ -45,9 +48,7 @@ export async function saveUgcFile(file: File): Promise<UgcFile> {
   const spec = TYPES[file.type];
   if (!spec) throw new Error("Use MP4, WebM, MOV, PNG, JPG, or WebP.");
   const name = `${randomUUID()}.${spec.ext}`;
-  await mkdir(DIR, { recursive: true });
-  const bytes = Buffer.from(await file.arrayBuffer());
-  await writeFile(path.join(DIR, name), bytes);
+  await putPrivateFile(UGC_FILE_STORE, name, new Uint8Array(await file.arrayBuffer()), spec.contentType);
   return {
     id: randomUUID(),
     name,
@@ -56,12 +57,7 @@ export async function saveUgcFile(file: File): Promise<UgcFile> {
   };
 }
 
-export async function readUgcFile(name: string): Promise<Buffer | null> {
-  const full = ugcAbsolutePath(name);
-  if (!full) return null;
-  try {
-    return await readFile(full);
-  } catch {
-    return null;
-  }
+export async function readUgcFile(name: string): Promise<Uint8Array | null> {
+  if (!ugcFileNameOk(name)) return null;
+  return getPrivateFile(UGC_FILE_STORE, name);
 }

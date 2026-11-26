@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PAY_MODEL_LABEL } from "@/lib/campaigns/pay-model";
 import { notFound, redirect } from "next/navigation";
 
 import { getCampaign } from "@/app/actions/campaigns";
@@ -86,7 +87,11 @@ export default async function CampaignDetailPage({
       ) : (
         <ContextHelp
           title="Review clips as they arrive"
-          body="Open submissions to approve or reject the first clips. Approved clips earn after an admin records views."
+          body={
+            campaign.payModel === "per_post"
+              ? "Open submissions to approve or reject the first clips. Each approved clip earns the flat fee straight away, held until the fraud check ends."
+              : "Open submissions to approve or reject the first clips. Approved clips earn after an admin records views."
+          }
         />
       )}
 
@@ -97,22 +102,23 @@ export default async function CampaignDetailPage({
       <Card>
         <BudgetBar campaign={campaign} />
         <p className="mt-2 text-xs text-muted">
-          {formatMoney(remainingBudgetCents(campaign))} still available for verified views.
+          {formatMoney(remainingBudgetCents(campaign))} still available for{" "}
+          {campaign.payModel === "per_post" ? "approved posts" : "verified views"}.
         </p>
       </Card>
 
       <StatGrid>
         <Stat
-          label="Per 1,000 views"
-          value={formatMoney(campaign.cpmCents)}
-          hint={`Max per post ${formatMoney(campaign.maxPayoutPerSubmissionCents)}`}
+          label={campaign.payModel === "per_post" ? "Per approved post" : campaign.payModel === "pool" ? "Pool" : "Per 1,000 views"}
+          value={formatMoney(campaign.payModel === "per_post" ? campaign.maxPayoutPerSubmissionCents : campaign.payModel === "pool" ? campaign.budgetTotalCents : campaign.cpmCents)}
+          hint={campaign.payModel === "per_post" ? "Flat fee, no view math" : `Max per post ${formatMoney(campaign.maxPayoutPerSubmissionCents)}`}
         />
         <Stat
           label="View floor"
           value={String(campaign.minViews)}
           hint={`Minimum to review ${campaign.minPayoutCents > 0 ? formatMoney(campaign.minPayoutCents) : "None"}`}
         />
-        <Stat label={campaign.payModel === "pool" ? "Pot" : "Clipper rate"} value={campaign.payModel === "pool" ? formatMoney(campaign.budgetTotalCents) : formatMoney(campaign.cpmCents)} />
+        <Stat label="Payment model" value={PAY_MODEL_LABEL[campaign.payModel]} />
         <Stat label="Verified views" value={formatNumber(views)} />
       </StatGrid>
 

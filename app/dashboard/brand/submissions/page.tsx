@@ -37,7 +37,7 @@ export default async function BrandSubmissionsPage({
   return (
     <div className="dash-stack">
       <PageHeader
-        title="Reviews"
+        title="Submissions"
         description={
           submissions.length
             ? `Approve or reject clips from creators. ${formatMoney(paid)} paid out so far.`

@@ -1,5 +1,7 @@
 "use server";
 
+import { notifyDepositConfirmed } from "@/lib/notifications/events";
+import { safeNotify } from "@/lib/notifications/safe";
 import { revalidatePath } from "next/cache";
 
 import { requireSession } from "@/lib/auth/session";
@@ -50,6 +52,8 @@ export async function confirmPayInAction(depositId: string) {
       const deposit = store.brandDeposits.find((item) => item.id === depositId);
       if (!deposit) throw new Error("Pay-in not found.");
       if (deposit.status === "credited") throw new Error("That pay-in is already confirmed.");
+      // Same rule as the Deposits page: a rejected pay-in must never be credited.
+      if (deposit.status !== "pending") throw new Error("Only a waiting pay-in can be confirmed.");
       const now = nowIso();
       applyWalletDelta(store, {
         userId: deposit.brandId,
@@ -75,5 +79,6 @@ export async function confirmPayInAction(depositId: string) {
   }
 
   revalidatePayins();
+  await safeNotify("deposit.confirmed", () => notifyDepositConfirmed(depositId));
   return { ok: true as const };
 }

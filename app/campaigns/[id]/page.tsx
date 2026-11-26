@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { campaignRateCents } from "@/lib/campaigns/pay-model";
 import { notFound } from "next/navigation";
 
 import { PlatformChip } from "@/components/platforms/platform-chip";
@@ -121,10 +122,10 @@ export default async function PublicCampaignPage({
         <div className="mt-8 grid gap-3 sm:grid-cols-3">
           <Card>
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-              {campaign.payModel === "pool" ? "Pot" : "You receive / 1,000"}
+              {campaign.payModel === "pool" ? "Pot" : campaign.payModel === "per_post" ? "You receive / post" : "You receive / 1,000"}
             </p>
             <p className="mt-1 font-display text-3xl">
-              {formatMoney(campaign.payModel === "pool" ? campaign.budgetTotalCents : campaign.cpmCents)}
+              {formatMoney(campaignRateCents(campaign))}
             </p>
           </Card>
           <Card>

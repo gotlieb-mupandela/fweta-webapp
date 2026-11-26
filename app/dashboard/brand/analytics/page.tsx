@@ -1,185 +1,291 @@
+import { Download, Eye, FileVideo, Film, Gauge, Users, Wallet } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { listBrandCampaigns } from "@/app/actions/campaigns";
-import { Card, EmptyState, PageHeader, SectionHeader, Stat, StatGrid } from "@/components/ui/card";
+import { listBrandSubmissions } from "@/app/actions/submissions";
+import { TrendChart } from "@/components/charts/trend-chart";
+import { PlatformIcon } from "@/components/admin/platform-icon";
+import {
+  PanelCard,
+  QuietEmpty,
+  SegmentedLinks,
+  firstParam,
+  hrefWith,
+} from "@/components/dashboard/brand-ui";
+import { UrlSelect } from "@/components/dashboard/url-select";
+import { AvatarCircle } from "@/components/ui/avatar-circle";
 import { getSession } from "@/lib/auth/session";
+import { RANGE_OPTIONS, brandMetrics, parseRange, rangeLabel } from "@/lib/dashboard/brand-metrics";
 import { readStore } from "@/lib/db/store";
+import { PLATFORM_GUIDES } from "@/lib/platforms/guides";
 import { qualifiedViewCount } from "@/lib/rewards/content-rewards";
-import { formatMoney, formatNumber, shortUrl } from "@/lib/utils";
+import { cleanDisplayName } from "@/lib/text/display-name";
+import { cn, formatMoney, formatNumber, shortUrl } from "@/lib/utils";
+import type { SocialPlatform } from "@/types/enums";
 
-export default async function BrandAnalyticsPage() {
+const BASE = "/dashboard/brand/analytics";
+const PLATFORMS: SocialPlatform[] = ["tiktok", "instagram", "youtube", "x", "facebook"];
+
+export default async function BrandAnalyticsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await getSession();
   if (!session?.roles.includes("brand") && !session?.roles.includes("admin")) {
     redirect("/dashboard");
   }
 
-  const [campaigns, store] = await Promise.all([listBrandCampaigns(), readStore()]);
+  const raw = await searchParams;
+  const range = parseRange(raw.range);
+  const platformParam = firstParam(raw.platform);
+  const platform = PLATFORMS.find((p) => p === platformParam) ?? null;
+  const scope = firstParam(raw.scope) === "all" ? "all" : "approved";
 
+  const [allCampaigns, submissions, store] = await Promise.all([
+    listBrandCampaigns(),
+    listBrandSubmissions(),
+    readStore(),
+  ]);
+  const campaignParam = firstParam(raw.campaign);
+  const selected = allCampaigns.find((c) => c.id === campaignParam) ?? null;
+  const campaigns = selected ? [selected] : allCampaigns;
+
+  const metrics = brandMetrics({
+    campaigns,
+    submissions,
+    snapshots: store.viewSnapshots,
+    ledger: store.ledgerEntries,
+    range,
+    platform,
+    scope,
+  });
+
+  const cpmCampaigns = campaigns.filter((c) => c.payModel === "cpm" && c.cpmCents > 0);
+  const listedCpm = cpmCampaigns.length
+    ? Math.round(cpmCampaigns.reduce((s, c) => s + c.cpmCents, 0) / cpmCampaigns.length)
+    : null;
+
+  const profileById = new Map(store.profiles.map((p) => [p.id, p]));
+  const campaignById = new Map(allCampaigns.map((c) => [c.id, c]));
+  const topCreators = metrics.clippers.filter((c) => c.views > 0).slice(0, 5);
   const campaignIds = new Set(campaigns.map((c) => c.id));
-  const totalBudget = campaigns.reduce((s, c) => s + c.budgetTotalCents, 0);
-  const totalSpent = campaigns.reduce((s, c) => s + c.budgetSpentCents, 0);
-  const bookingSpend = store.bookings
-    .filter((b) => b.brandId === session.id && b.status === "approved")
-    .reduce((s, b) => s + b.amountCents, 0);
-  const submissionEarnings = store.submissions
-    .filter((s) => campaignIds.has(s.campaignId))
-    .reduce((s, sub) => s + sub.earningsCents, 0);
-  const deposits = store.brandDeposits
-    .filter((d) => d.brandId === session.id && d.status === "credited")
-    .reduce((s, d) => s + d.amountCents, 0);
-  const brandSubs = store.submissions.filter((item) => campaignIds.has(item.campaignId) && item.status === "approved");
-  const totalViews = brandSubs.reduce((sum, item) => sum + qualifiedViewCount(item), 0);
-  const costPerThousand = totalViews > 0 ? Math.round((totalSpent * 1000) / totalViews) : 0;
-  const topClips = [...brandSubs].sort((a, b) => qualifiedViewCount(b) - qualifiedViewCount(a)).slice(0, 5);
-  const creatorTotals = new Map<string, { views: number; earnings: number }>();
-  for (const item of brandSubs) {
-    const current = creatorTotals.get(item.clipperId) ?? { views: 0, earnings: 0 };
-    current.views += qualifiedViewCount(item);
-    current.earnings += item.earningsCents;
-    creatorTotals.set(item.clipperId, current);
-  }
-  const topCreators = [...creatorTotals.entries()]
-    .sort((a, b) => b[1].views - a[1].views)
+  const topVideos = submissions
+    .filter(
+      (s) =>
+        campaignIds.has(s.campaignId) &&
+        (!platform || s.platform === platform) &&
+        (scope === "all" ? s.status !== "rejected" : s.status === "approved"),
+    )
+    .map((s) => ({ s, views: qualifiedViewCount(s) }))
+    .filter((row) => row.views > 0)
+    .sort((a, b) => b.views - a.views)
     .slice(0, 5);
-  const byDay = new Map<string, number>();
-  for (const snap of store.viewSnapshots) {
-    if (snap.status !== "confirmed") continue;
-    const submission = store.submissions.find((item) => item.id === snap.submissionId);
-    if (!submission || !campaignIds.has(submission.campaignId)) continue;
-    const day = snap.recordedAt.slice(0, 10);
-    byDay.set(day, (byDay.get(day) ?? 0) + snap.views);
-  }
-  const days = [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-14);
-  const peak = days.reduce((max, [, views]) => Math.max(max, views), 0);
+
+  const params = {
+    scope: scope === "all" ? "all" : undefined,
+    range: range === "30d" ? undefined : range,
+    platform: platform ?? undefined,
+    campaign: selected?.id,
+  };
+
+  const tiles = [
+    { label: "Views", value: formatNumber(metrics.views), icon: Eye },
+    { label: "Spend", value: formatMoney(metrics.spendCents), icon: Wallet },
+    {
+      label: "Effective CPM",
+      value: metrics.effectiveCpmCents === null ? "n/a" : formatMoney(metrics.effectiveCpmCents),
+      hint: listedCpm === null ? undefined : `Listed ${formatMoney(listedCpm)}`,
+      icon: Gauge,
+    },
+    { label: "Submissions", value: formatNumber(metrics.submissionsInRange.length), icon: FileVideo },
+  ];
 
   return (
     <div className="dash-stack">
-      <PageHeader
-        title="Analytics"
-        description="Views, cost per 1,000, and the clips that earned."
-        action={
-          <Link href="/api/brand/analytics" className="section-link">
-            Download CSV
-          </Link>
-        }
-      />
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <UrlSelect
+          param="campaign"
+          label="Campaign"
+          value={selected?.id ?? ""}
+          options={[
+            { value: "", label: "All campaigns" },
+            ...allCampaigns.map((c) => ({ value: c.id, label: c.title })),
+          ]}
+          className="w-full sm:w-64"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <UrlSelect
+            param="scope"
+            label="Which clips to count"
+            value={scope === "all" ? "all" : ""}
+            options={[
+              { value: "", label: "Approved" },
+              { value: "all", label: "All clips" },
+            ]}
+            className="w-32"
+          />
+          <nav aria-label="Platform" className="inline-flex items-center gap-1 rounded-full bg-surface-2 p-1">
+            {PLATFORMS.map((p) => {
+              const active = platform === p;
+              return (
+                <Link
+                  key={p}
+                  href={hrefWith(BASE, { ...params, platform: active ? undefined : p })}
+                  scroll={false}
+                  aria-label={`${PLATFORM_GUIDES[p].label}${active ? " (selected, click to clear)" : ""}`}
+                  aria-current={active ? "true" : undefined}
+                  title={PLATFORM_GUIDES[p].label}
+                  className={cn(
+                    "flex size-7 items-center justify-center rounded-full transition",
+                    active ? "bg-surface text-foreground shadow-sm" : "text-muted hover:text-foreground",
+                  )}
+                >
+                  <PlatformIcon platform={p} />
+                </Link>
+              );
+            })}
+          </nav>
+          <SegmentedLinks
+            label="Date range"
+            items={RANGE_OPTIONS.map((o) => ({
+              href: hrefWith(BASE, { ...params, range: o.key === "30d" ? undefined : o.key }),
+              label: o.label,
+              active: o.key === range,
+            }))}
+          />
+          <a
+            href="/api/brand/analytics"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-surface px-3 text-xs font-medium text-foreground transition hover:bg-surface-2"
+          >
+            <Download className="size-3.5" aria-hidden />
+            Export
+          </a>
+        </div>
+      </div>
 
-      <StatGrid>
-        <Stat label="Verified views" value={formatNumber(totalViews)} />
-        <Stat label="Cost / 1,000" value={totalViews > 0 ? formatMoney(costPerThousand) : "n/a"} />
-        <Stat label="Campaign spend" value={formatMoney(totalSpent)} />
-        <Stat label="Deposits" value={formatMoney(deposits)} />
-      </StatGrid>
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tiles.map((t) => (
+          <li key={t.label} className="stat-card flex items-center gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold-soft text-gold-deep">
+              <t.icon className="size-4" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="font-display text-xl leading-none tracking-tight tabular-nums">{t.value}</p>
+              <p className="mt-1 text-xs text-muted">
+                {t.label}
+                {t.hint ? <span className="text-muted/80"> · {t.hint}</span> : null}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
 
-      <section>
-        <SectionHeader title="Views checked" />
-        {days.length === 0 ? (
-          <EmptyState title="No view checks yet" description="Confirmed counts show up here by day." />
-        ) : (
-          <ul className="space-y-2">
-            {days.map(([day, views]) => (
-              <li key={day} className="grid grid-cols-[6.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 text-sm">
-                <span className="text-muted">{day}</span>
-                <span className="h-2 overflow-hidden rounded-full bg-surface-2">
-                  <span
-                    className="block h-full rounded-full bg-gold"
-                    style={{ width: `${peak > 0 ? Math.max(4, Math.round((views / peak) * 100)) : 0}%` }}
-                  />
-                </span>
-                <span className="text-right">{formatNumber(views)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+      <section className="panel p-5">
+        <TrendChart
+          points={metrics.viewsByDay}
+          unit="views"
+          title="Engagement"
+          metrics={[
+            { key: "views", label: "Views", unit: "views", points: metrics.viewsByDay },
+            { key: "likes", label: "Likes", unit: "likes", points: metrics.likesByDay },
+            { key: "comments", label: "Comments", unit: "comments", points: metrics.commentsByDay },
+          ]}
+        />
+        <p className="mt-2 text-xs text-muted">
+          {rangeLabel(range)}. Growth from confirmed checks on {scope === "all" ? "every clip not rejected" : "approved clips"}.
+          Likes and comments show only where a check recorded them.
+        </p>
       </section>
 
-      <section className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="min-w-0">
-          <SectionHeader title="Top clips" />
-          {topClips.length === 0 ? (
-            <EmptyState title="No approved clips" description="Approved clips with views rank here." />
-          ) : (
-            <ul className="space-y-2">
-              {topClips.map((item) => (
-                <li key={item.id} className="list-row">
-                  <a href={item.postUrl} target="_blank" rel="noopener noreferrer" title={item.postUrl} className="min-w-0 text-sm hover:underline">{shortUrl(item.postUrl)}</a>
-                  <p className="shrink-0 text-sm">{formatNumber(qualifiedViewCount(item))}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        <div className="min-w-0">
-          <SectionHeader title="Top creators" />
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
+        <PanelCard title="Top creators" icon={Users} action={rangeLabel(range)} bodyClassName={topCreators.length ? "p-0" : undefined}>
           {topCreators.length === 0 ? (
-            <EmptyState title="No creators yet" description="Creators appear after a clip is approved." />
+            <QuietEmpty icon={Users} title="No creator activity in this range yet" />
           ) : (
-            <ul className="space-y-2">
-              {topCreators.map(([id, row]) => {
-                const person = store.profiles.find((item) => item.id === id);
+            <ul>
+              {topCreators.map((row, i) => {
+                const person = profileById.get(row.clipperId);
+                const label = cleanDisplayName(person?.displayName ?? "") || "Creator";
                 return (
-                  <li key={id} className="list-row">
-                    <div>
-                      <p className="text-sm font-medium">{person?.displayName || "Creator"}</p>
-                      <p className="text-xs text-muted">{formatMoney(row.earnings)} earned</p>
+                  <li key={row.clipperId} className="flex items-center gap-3 border-t border-border px-5 py-3 first:border-t-0">
+                    <span className="w-4 text-xs tabular-nums text-muted">{i + 1}</span>
+                    <AvatarCircle src={person?.avatarUrl} name={label} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{label}</p>
+                      <p className="text-xs text-muted">
+                        {row.clips} {row.clips === 1 ? "clip" : "clips"} · {formatMoney(row.spendCents)} earned
+                      </p>
                     </div>
-                    <p className="text-sm">{formatNumber(row.views)}</p>
+                    <p className="text-sm tabular-nums">{formatNumber(row.views)}</p>
                   </li>
                 );
               })}
             </ul>
           )}
-        </div>
+        </PanelCard>
+
+        <PanelCard title="Top videos" icon={Film} action="All time" bodyClassName={topVideos.length ? "p-0" : undefined}>
+          {topVideos.length === 0 ? (
+            <QuietEmpty icon={Film} title="No posts with views yet" />
+          ) : (
+            <ul>
+              {topVideos.map(({ s, views }, i) => (
+                <li key={s.id} className="flex items-center gap-3 border-t border-border px-5 py-3 first:border-t-0">
+                  <span className="w-4 text-xs tabular-nums text-muted">{i + 1}</span>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted">
+                    <PlatformIcon platform={s.platform} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <a
+                      href={s.postUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={s.postUrl}
+                      className="block truncate text-sm font-medium hover:underline"
+                    >
+                      {shortUrl(s.postUrl)}
+                    </a>
+                    <p className="truncate text-xs text-muted">{campaignById.get(s.campaignId)?.title}</p>
+                  </div>
+                  <p className="text-sm tabular-nums">{formatNumber(views)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </PanelCard>
+      </div>
+
+      <section className="panel p-5">
+        <TrendChart points={metrics.postsByDay} unit="posts" title="Posts" />
+        <p className="mt-2 text-xs text-muted">{rangeLabel(range)}. Clips submitted to your campaigns.</p>
       </section>
 
-      <p className="text-sm text-muted">
-        Budget {formatMoney(totalBudget)}. Booking spend {formatMoney(bookingSpend)}.
-      </p>
-
-      <section>
-        <SectionHeader title="By campaign" />
-        {campaigns.length === 0 ? (
-          <EmptyState title="No campaigns yet" description="Create a campaign to see spend analytics." />
-        ) : (
-          <ul className="space-y-2.5">
+      {allCampaigns.length ? (
+        <PanelCard title="Budget by campaign" icon={Wallet} bodyClassName="p-0">
+          <ul>
             {campaigns.map((c) => {
-              const pct = c.budgetTotalCents
-                ? Math.round((c.budgetSpentCents / c.budgetTotalCents) * 100)
-                : 0;
+              const pct = c.budgetTotalCents ? Math.round((c.budgetSpentCents / c.budgetTotalCents) * 100) : 0;
               return (
-                <li key={c.id}>
-                  <Card className="panel-interactive">
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="min-w-0 truncate font-medium">{c.title}</p>
-                      <p className="shrink-0 text-sm text-muted">{pct}% used</p>
-                    </div>
-                    <div className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
-                      <div
-                        className="h-full rounded-full bg-gold"
-                        style={{ width: `${Math.min(pct, 100)}%` }}
-                      />
-                    </div>
-                    <p className="mt-2.5 text-sm text-muted">
+                <li key={c.id} className="border-t border-border px-5 py-3.5 first:border-t-0">
+                  <div className="flex items-center justify-between gap-3 text-sm">
+                    <Link href={`/dashboard/brand/campaigns/${c.id}`} className="min-w-0 truncate font-medium hover:underline">
+                      {c.title}
+                    </Link>
+                    <span className="shrink-0 tabular-nums text-muted">
                       {formatMoney(c.budgetSpentCents)} of {formatMoney(c.budgetTotalCents)}
-                    </p>
-                  </Card>
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                    <div className="h-full rounded-full bg-gold" style={{ width: `${Math.min(pct, 100)}%` }} />
+                  </div>
                 </li>
               );
             })}
           </ul>
-        )}
-      </section>
-
-      <Card className="panel-interactive">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted">
-          Submission earnings paid
-        </p>
-        <p className="mt-3 font-display text-3xl tracking-tight md:text-4xl">
-          {formatMoney(submissionEarnings)}
-        </p>
-        <p className="mt-2 text-sm text-muted">Total credited to clippers from your campaigns.</p>
-      </Card>
+        </PanelCard>
+      ) : null}
     </div>
   );
 }

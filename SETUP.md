@@ -62,15 +62,35 @@ select id, updated_at from public.fweta_app_store;
 
 **Common mistake:** putting the publishable key in `SUPABASE_SERVICE_ROLE_KEY`. Saves silently fail and data disappears.
 
-### 1c. Optional: relational sync
+### 1c. Relational tables (live since 2026-11-26)
 
-Leave **unset** unless you’ve run migration #2 and want table-level data:
+Every collection is also stored as real rows in the `fweta_data` schema, one table per collection
+(`fweta_data.campaigns`, `fweta_data.wallets`, `fweta_data.ledger_entries`, ...). A trigger on
+`fweta_app_store` updates them in the same transaction as every save, so they never drift.
 
+- The JSON document stays the source of truth. Money actions still commit atomically with compare-and-swap.
+- Each table keeps the full record in `data` plus typed columns (`user_id`, `status`, `amount_cents`, ...).
+- `fweta_data` is not exposed by the Data API. Query it in the SQL editor, or with the service role.
+- A mirror error never blocks a save. It is logged in `fweta_data.sync_log`. Repair with `select fweta_data.resync();`
+- `/api/health/store` reports `tableMirror: ok` when the tables match the latest document revision.
+- Adding a collection: add it to `scripts/generate-relational-mirror.mjs`, regenerate
+  `supabase/migrations/20261126130000_relational_mirror.sql`, and apply it. A test fails until you do.
+
+Leave `FWETA_RELATIONAL_SYNC` **unset**. It drives the older `fweta_save_store` path, which the trigger replaces.
+
+Example:
+
+```sql
+select p.email, w.available_cents, w.pending_cents
+from fweta_data.wallets w join fweta_data.profiles p on p.id = w.id
+order by w.available_cents desc;
 ```
-FWETA_RELATIONAL_SYNC=true
-```
 
-Default (unset) = JSON blob only — safer for MVP.
+### 1d. Private file buckets (live since 2026-11-26)
+
+`view-screenshots` and `ugc-files` hold view proof and UGC deliveries. Like `kyc-documents`, they are private:
+the app serves files through `/api/view-screenshots/[name]` and `/api/ugc/[name]` after a session check.
+Production refuses to fall back to the server disk, which Vercel wipes.
 
 ---
 

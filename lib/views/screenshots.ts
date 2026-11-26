@@ -1,8 +1,11 @@
 import { randomUUID } from "crypto";
-import { mkdir, readFile, writeFile } from "fs/promises";
 import path from "path";
 
+import { type PrivateFileStore, getPrivateFile, putPrivateFile } from "@/lib/storage/private-files";
+
 const DIR = path.join(process.cwd(), "data", "view-screenshots");
+/** Private bucket in production; `data/view-screenshots` locally. */
+export const VIEW_SCREENSHOT_STORE: PrivateFileStore = { bucket: "view-screenshots", dir: "view-screenshots" };
 const NAME = /^[0-9a-f-]{36}\.(png|jpg|webp)$/i;
 
 const TYPES: Record<string, "png" | "jpg" | "webp"> = {
@@ -37,18 +40,11 @@ export async function saveViewScreenshot(file: File): Promise<string> {
   const ext = TYPES[file.type];
   if (!ext) throw new Error("Use a PNG, JPG, or WebP screenshot.");
   const name = `${randomUUID()}.${ext}`;
-  await mkdir(DIR, { recursive: true });
-  const bytes = Buffer.from(await file.arrayBuffer());
-  await writeFile(path.join(DIR, name), bytes);
+  await putPrivateFile(VIEW_SCREENSHOT_STORE, name, new Uint8Array(await file.arrayBuffer()), file.type);
   return name;
 }
 
-export async function readViewScreenshot(name: string): Promise<Buffer | null> {
-  const full = screenshotAbsolutePath(name);
-  if (!full) return null;
-  try {
-    return await readFile(full);
-  } catch {
-    return null;
-  }
+export async function readViewScreenshot(name: string): Promise<Uint8Array | null> {
+  if (!screenshotFileNameOk(name)) return null;
+  return getPrivateFile(VIEW_SCREENSHOT_STORE, name);
 }

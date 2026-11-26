@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 
+import { campaignRateLabel } from "@/lib/campaigns/pay-model";
 import { newId, nowIso, readStore, updateStore } from "@/lib/db/store";
 import type { AppNotification, NotificationKind, Profile } from "@/lib/db/types";
 import {
@@ -181,7 +182,7 @@ export async function notifyCampaignLive(campaignId: string) {
       dedupeKey: `campaign.live:${campaign.id}:${user.id}`,
       kind: "campaign_live" as const,
       title: campaign.title,
-      body: `${brandName} posted a ${typeLabel(campaign.type).toLowerCase()} campaign. Budget ${formatMoney(campaign.budgetTotalCents)}, CPM ${formatMoney(campaign.cpmCents)}.${
+      body: `${brandName} posted a ${typeLabel(campaign.type).toLowerCase()} campaign. Budget ${formatMoney(campaign.budgetTotalCents)}, ${campaignRateLabel(campaign)}.${
         campaignMatchesCreator(user, campaign, store.savedCampaigns ?? [], store.campaigns)
           ? " It matches a campaign you saved or a country you listed."
           : ""
@@ -197,6 +198,7 @@ export async function notifyCampaignLive(campaignId: string) {
             budgetCents: campaign.budgetTotalCents,
             cpmCents: campaign.cpmCents,
             capCents: campaign.maxPayoutPerSubmissionCents,
+            payModel: campaign.payModel,
             platforms: campaign.platforms,
             campaignPath: `/campaigns/${campaign.id}`,
             links,

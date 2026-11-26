@@ -4,6 +4,8 @@ import { endDateHasPassed } from "@/lib/campaigns/dates";
 
 import { accountTypeSchema, campaignTypeSchema, socialPlatformSchema } from "./shared";
 
+export const payModelSchema = z.enum(["cpm", "pool", "per_post"]);
+
 export const campaignStatusSchema = z.enum([
   "draft",
   "pending",
@@ -25,7 +27,7 @@ function refineCampaign(
     maxPayoutPerSubmissionCents?: number;
     startDate?: string | null;
     endDate?: string | null;
-    payModel?: "cpm" | "pool";
+    payModel?: "cpm" | "pool" | "per_post";
     countries?: string[];
   },
   ctx: z.RefinementCtx,
@@ -98,7 +100,7 @@ export const campaignCreateSchema = z
     cpmCents: z.number().int().min(0),
     minPayoutCents: z.number().int().min(0).optional(),
     minViews: z.number().int().min(0).max(100_000_000).optional(),
-    payModel: z.enum(["cpm", "pool"]).optional(),
+    payModel: payModelSchema.optional(),
     countries: z.array(z.string().length(2)).min(1, "Choose at least one country.").max(30).optional(),
     maxPayoutPerSubmissionCents: z.number().int().positive("Max per video must be greater than zero."),
     platforms: z.array(socialPlatformSchema).min(1, "Select at least one platform."),
@@ -134,7 +136,7 @@ export const campaignUpdateSchema = z
     cpmCents: z.number().int().min(0).optional(),
     minPayoutCents: z.number().int().min(0).optional(),
     minViews: z.number().int().min(0).max(100_000_000).optional(),
-    payModel: z.enum(["cpm", "pool"]).optional(),
+    payModel: payModelSchema.optional(),
     countries: z.array(z.string().length(2)).min(1).max(30).optional(),
     maxPayoutPerSubmissionCents: z
       .number()

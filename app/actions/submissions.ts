@@ -1,5 +1,7 @@
 "use server";
 
+import { notifySubmissionReviewed } from "@/lib/notifications/events";
+import { safeNotify } from "@/lib/notifications/safe";
 import { revalidatePath } from "next/cache";
 
 import { requireSession } from "@/lib/auth/session";
@@ -193,6 +195,9 @@ export async function reviewSubmissionAction(id: string, raw: unknown) {
   revalidatePath("/dashboard/brand/submissions");
   revalidatePath("/dashboard/brand");
   revalidateClipperSurfaces(campaign.id);
+  if (parsed.data.status !== "flagged") {
+    await safeNotify("submission.reviewed", () => notifySubmissionReviewed(id));
+  }
   return { ok: true as const };
 }
 

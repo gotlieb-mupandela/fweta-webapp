@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { PAY_MODEL_LABEL, campaignRateCents } from "@/lib/campaigns/pay-model";
 import { PlatformChip } from "@/components/platforms/platform-chip";
 import { BudgetBar } from "@/components/rewards/budget-bar";
 import type { Campaign } from "@/lib/db/types";
@@ -23,7 +24,7 @@ export function CampaignCard({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="eyebrow">
-            {pool ? "Pool" : "CPM"} · {campaignTypeLabel(campaign.type)} · {campaign.category}
+            {PAY_MODEL_LABEL[campaign.payModel]} · {campaignTypeLabel(campaign.type)} · {campaign.category}
           </p>
           <h2 className="mt-1 font-display text-[1.55rem] leading-tight tracking-tight md:text-[1.75rem]">
             {campaign.title}
@@ -31,10 +32,10 @@ export function CampaignCard({
         </div>
         <div className="shrink-0 text-right">
           <p className="font-display text-2xl leading-none tracking-tight">
-            {pool ? formatMoney(campaign.budgetTotalCents) : formatMoney(campaign.cpmCents)}
+            {formatMoney(campaignRateCents(campaign))}
           </p>
           <p className="mt-1 text-xs text-muted">
-            {pool ? "pot" : "you receive / 1k"}
+            {pool ? "pot" : campaign.payModel === "per_post" ? "you receive / post" : "you receive / 1k"}
           </p>
         </div>
       </div>

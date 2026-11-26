@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { campaignRateLabel } from "@/lib/campaigns/pay-model";
 import { UserSuspendButton } from "@/components/forms/user-suspend-button";
 import { PLATFORM_LABEL, PlatformIcon } from "@/components/admin/platform-icon";
 import { AdminCreditForm } from "@/components/forms/admin-credit-form";
@@ -546,7 +547,7 @@ export function AdminUserProfile({
                 <div className="min-w-0">
                   <p className="font-medium">{campaign.title}</p>
                   <p className="text-sm text-muted">
-                    {campaign.type} · {campaign.category} · CPM {formatMoney(campaign.cpmCents)}
+                    {campaign.type} · {campaign.category} · {campaignRateLabel(campaign)}
                   </p>
                   <p className="mt-1 text-xs text-muted-light">
                     Spent {formatMoney(campaign.budgetSpentCents)} of {formatMoney(campaign.budgetTotalCents)}

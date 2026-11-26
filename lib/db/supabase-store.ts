@@ -327,6 +327,15 @@ export type SupabaseStoreDiagnostics = {
   relationalLoadOk: boolean;
   relationalLoadError: string | null;
   profileCount: number;
+  /** Relational mirror (schema fweta_data) kept in step by a database trigger. */
+  mirror: {
+    installed: boolean;
+    inSync: boolean;
+    documentRevision: number | null;
+    mirrorRevision: number | null;
+    rows: number | null;
+    lastError: string | null;
+  };
 };
 
 /**
@@ -344,6 +353,14 @@ export async function diagnoseSupabaseStore(options?: {
     relationalLoadOk: false,
     relationalLoadError: null,
     profileCount: 0,
+    mirror: {
+      installed: false,
+      inSync: false,
+      documentRevision: null,
+      mirrorRevision: null,
+      rows: null,
+      lastError: null,
+    },
   };
 
   if (!isSupabaseStoreEnabled()) return result;
@@ -404,6 +421,26 @@ export async function diagnoseSupabaseStore(options?: {
     }
   } catch (e) {
     result.relationalLoadError = e instanceof Error ? e.message : "rpc threw";
+  }
+
+  try {
+    const { data, error } = await createServiceClient().rpc("fweta_mirror_status");
+    if (!error && data && typeof data === "object") {
+      const status = data as Record<string, unknown>;
+      const documentRevision = parseStoreRevision(status.documentRevision);
+      const mirrorRevision = parseStoreRevision(status.mirrorRevision);
+      result.mirror = {
+        installed: true,
+        inSync: documentRevision !== null && documentRevision === mirrorRevision,
+        documentRevision,
+        mirrorRevision,
+        rows: typeof status.mirrorRows === "number" ? status.mirrorRows : null,
+        // Only an error newer than the last good sync matters.
+        lastError: documentRevision === mirrorRevision ? null : String(status.lastError ?? "") || null,
+      };
+    }
+  } catch {
+    // Not installed yet. The document is still the source of truth.
   }
 
   return result;

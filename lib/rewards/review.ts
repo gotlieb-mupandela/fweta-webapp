@@ -1,6 +1,11 @@
 import { newId } from "@/lib/db/store";
 import type { DatabaseStore, ViewSnapshot } from "@/lib/db/types";
-import { applyConfirmedViews, markApprovedForPayout } from "@/lib/rewards/earnings";
+import {
+  applyConfirmedViews,
+  finalizeCampaign,
+  markApprovedForPayout,
+  reservePostFee,
+} from "@/lib/rewards/earnings";
 
 export type ClipReviewInput = {
   status: "approved" | "rejected" | "flagged";
@@ -49,7 +54,12 @@ export function applyClipReview(
 
   sub.status = "approved";
   if (!sub.approvedAt) markApprovedForPayout(sub, camp, nowMs);
-  if (input.views == null) return;
+  if (input.views == null) {
+    reservePostFee(store, sub, camp, nowMs);
+    // Same as a view save: a spent budget closes the campaign and returns the unused fee.
+    if (camp.payModel === "per_post" && camp.status === "completed") finalizeCampaign(store, camp, nowMs);
+    return;
+  }
   store.viewSnapshots.push(snapshot(sub.id, input.views, at));
   applyConfirmedViews(store, sub.id, input.views, null, null, nowMs);
 }

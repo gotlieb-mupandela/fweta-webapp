@@ -24,7 +24,6 @@ import {
   ScrollText,
   BadgeCheck,
   Clapperboard,
-  Store,
   Scale,
 } from "lucide-react";
 
@@ -36,6 +35,8 @@ export type NavItem = {
   shortLabel: string;
   icon: LucideIcon;
   match?: "exact" | "prefix";
+  /** Other path prefixes that count as this item, e.g. settings pages that live elsewhere. */
+  also?: string[];
 };
 
 export type NavGroup = {
@@ -345,16 +346,30 @@ export const ROLE_NAV: Record<UserRole, RoleNavConfig> = {
       },
       settingsItem,
     ],
+    // Profile, team and business page live in the Settings sub-menu; notifications in the
+    // top-bar bell. Pay-ins opens from Wallet. UGC briefs stay reachable from Campaigns.
     groups: [
-      { label: "Home", items: [overview("/dashboard/brand")] },
       {
-        label: "Campaigns",
+        label: "Overview",
         items: [
+          { ...overview("/dashboard/brand"), label: "Home" },
           {
             href: "/dashboard/brand/campaigns",
             label: "Campaigns",
             shortLabel: "Campaigns",
             icon: Sparkles,
+            match: "prefix",
+          },
+        ],
+      },
+      {
+        label: "Manage",
+        items: [
+          {
+            href: "/dashboard/brand/submissions",
+            label: "Submissions",
+            shortLabel: "Reviews",
+            icon: ClipboardList,
             match: "prefix",
           },
           {
@@ -364,16 +379,11 @@ export const ROLE_NAV: Record<UserRole, RoleNavConfig> = {
             icon: BarChart3,
             match: "prefix",
           },
-        ],
-      },
-      {
-        label: "Hire",
-        items: [
           {
-            href: "/dashboard/brand/bookings",
-            label: "Bookings",
-            shortLabel: "Bookings",
-            icon: CalendarDays,
+            href: "/dashboard/brand/payouts",
+            label: "Payouts",
+            shortLabel: "Payouts",
+            icon: CircleDollarSign,
             match: "prefix",
           },
           {
@@ -384,57 +394,25 @@ export const ROLE_NAV: Record<UserRole, RoleNavConfig> = {
             match: "prefix",
           },
           {
-            href: "/dashboard/brand/ugc",
-            label: "UGC briefs",
-            shortLabel: "UGC",
-            icon: Clapperboard,
-            match: "prefix",
-          },
-          {
-            href: "/dashboard/brand/directory",
-            label: "Business page",
-            shortLabel: "Page",
-            icon: Store,
+            href: "/dashboard/brand/bookings",
+            label: "Bookings",
+            shortLabel: "Bookings",
+            icon: CalendarDays,
             match: "prefix",
           },
         ],
       },
       {
-        label: "Money",
+        label: "Organization",
         items: [
           walletItem,
-          {
-            href: "/dashboard/brand/deposits",
-            label: "Pay-ins",
-            shortLabel: "Pay-ins",
-            icon: Landmark,
-            match: "prefix",
-          },
+          // Organization, business page and team sit in the settings sub-menu.
+          { ...settingsItem, also: ["/dashboard/brand/team", "/dashboard/brand/directory"] },
         ],
       },
       {
-        label: "Team",
+        label: "Help",
         items: [
-          {
-            href: "/dashboard/brand/team",
-            label: "Team",
-            shortLabel: "Team",
-            icon: Users,
-            match: "prefix",
-          },
-        ],
-      },
-      {
-        label: "Account",
-        items: [
-          {
-            href: "/dashboard/settings/profile",
-            label: "Profile",
-            shortLabel: "Profile",
-            icon: BadgeCheck,
-            match: "exact",
-          },
-          notificationsItem,
           {
             href: "/dashboard/support",
             label: "Support",
@@ -442,7 +420,6 @@ export const ROLE_NAV: Record<UserRole, RoleNavConfig> = {
             icon: Ticket,
             match: "prefix",
           },
-          settingsItem,
           helpItem,
         ],
       },
@@ -639,6 +616,7 @@ export function navItemsFor(role: UserRole): NavItem[] {
 }
 
 export function isNavActive(pathname: string, item: NavItem): boolean {
+  if (item.also?.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`))) return true;
   if (item.match === "exact") return pathname === item.href;
   return pathname === item.href || pathname.startsWith(`${item.href}/`);
 }
@@ -658,10 +636,11 @@ export function getBackHref(pathname: string): string | null {
 }
 
 const TITLE_OVERRIDES: Record<string, string> = {
-  "/dashboard/brand": "Brand overview",
+  "/dashboard/brand": "Dashboard",
+  "/dashboard/brand/payouts": "Payouts",
   "/dashboard/brand/campaigns": "Campaigns",
   "/dashboard/brand/campaigns/new": "New campaign",
-  "/dashboard/brand/submissions": "Reviews",
+  "/dashboard/brand/submissions": "Submissions",
   "/dashboard/brand/bookings": "Bookings",
   "/dashboard/brand/ugc": "UGC briefs",
   "/dashboard/brand/ugc/new": "New UGC brief",

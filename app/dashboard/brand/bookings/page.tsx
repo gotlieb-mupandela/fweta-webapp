@@ -27,7 +27,7 @@ export default async function BrandBookingsPage() {
         title="Bookings"
         description="Influencer collaborations and escrow payments."
         action={
-          <Link href="/dashboard/brand/creators">
+          <Link href="/dashboard/brand/creators?tab=find">
             <Button size="sm" variant="secondary">
               Find creators
             </Button>
@@ -40,7 +40,7 @@ export default async function BrandBookingsPage() {
           title="No bookings"
           description="Open the creator list to request a collaboration."
           action={
-            <Link href="/dashboard/brand/creators">
+            <Link href="/dashboard/brand/creators?tab=find">
               <Button size="sm">Find creators</Button>
             </Link>
           }

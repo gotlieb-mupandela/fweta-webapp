@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { campaignRateLabel } from "@/lib/campaigns/pay-model";
 import { PlatformPicker } from "@/components/platforms/platform-picker";
 import { PostingGuide } from "@/components/platforms/posting-guide";
 import { PublicChrome } from "@/components/public-chrome";
@@ -13,7 +14,6 @@ import {
   filterPublicCampaignList,
   normalizePlatform,
 } from "@/lib/public/campaigns";
-import { formatMoney } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -95,7 +95,7 @@ export default async function CampaignsPage({
                     <div className="mt-4 flex flex-wrap gap-2">
                       <Badge tone="gold">{campaignTypeLabel(c.type)}</Badge>
                       <Badge>{c.category}</Badge>
-                      <Badge tone="muted">CPM {formatMoney(c.cpmCents)}</Badge>
+                      <Badge tone="muted">{campaignRateLabel(c)}</Badge>
                     </div>
                   </Card>
                 </Link>

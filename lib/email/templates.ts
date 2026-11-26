@@ -170,6 +170,8 @@ export function campaignLiveEmail(input: {
   budgetCents: number;
   cpmCents: number;
   capCents: number;
+  /** Missing means CPM, for callers written before other models. */
+  payModel?: "cpm" | "pool" | "per_post";
   platforms: SocialPlatform[];
   campaignPath: string;
   links: PreferenceLinks;
@@ -183,15 +185,25 @@ export function campaignLiveEmail(input: {
     kicker: "A new brief is waiting.",
     paragraphs: [
       `${input.brandName} just launched a ${input.typeLabel.toLowerCase()} campaign.`,
-      `The budget is ${formatMoney(input.budgetCents)}. Creators earn ${formatMoney(input.cpmCents)} per 1,000 qualified views, up to ${formatMoney(input.capCents)} per video.`,
+      input.payModel === "per_post"
+        ? `The budget is ${formatMoney(input.budgetCents)}. Creators earn ${formatMoney(input.capCents)} for each approved video.`
+        : input.payModel === "pool"
+          ? `The pot is ${formatMoney(input.budgetCents)}, split by views when the campaign ends, up to ${formatMoney(input.capCents)} per video.`
+          : `The budget is ${formatMoney(input.budgetCents)}. Creators earn ${formatMoney(input.cpmCents)} per 1,000 qualified views, up to ${formatMoney(input.capCents)} per video.`,
       "Stay connected for the next one. If this brief fits, submit while the budget is still open.",
     ],
     details: [
       { label: "Brand", value: input.brandName },
       { label: "Type", value: input.typeLabel },
       { label: "Budget", value: formatMoney(input.budgetCents) },
-      { label: "CPM", value: `${formatMoney(input.cpmCents)} / 1,000 views` },
-      { label: "Per video cap", value: formatMoney(input.capCents) },
+      ...(input.payModel === "per_post"
+        ? [{ label: "Pay per video", value: formatMoney(input.capCents) }]
+        : [
+            input.payModel === "pool"
+              ? { label: "Payment", value: "Pool split by views" }
+              : { label: "CPM", value: `${formatMoney(input.cpmCents)} / 1,000 views` },
+            { label: "Per video cap", value: formatMoney(input.capCents) },
+          ]),
       { label: "Platforms", value: platforms || "See the brief" },
     ],
     actions: [{ label: "View campaign", href: absolute(input.campaignPath) }],

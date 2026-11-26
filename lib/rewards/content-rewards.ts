@@ -96,7 +96,7 @@ export function hydrateCampaign(raw: Campaign): Campaign {
     feeBps: Number.isInteger(raw.feeBps) ? raw.feeBps : undefined,
     minPayoutCents: Number.isInteger(raw.minPayoutCents) ? raw.minPayoutCents : 0,
     minViews: Number.isInteger(raw.minViews) ? raw.minViews : 0,
-    payModel: raw.payModel === "pool" ? "pool" : "cpm",
+    payModel: raw.payModel === "pool" || raw.payModel === "per_post" ? raw.payModel : "cpm",
     countries: countries.length > 0 ? countries : [...DEFAULT_COUNTRY_CODES],
     feeReservedCents: Number.isInteger(raw.feeReservedCents) ? raw.feeReservedCents : 0,
     feeChargedCents: Number.isInteger(raw.feeChargedCents) ? raw.feeChargedCents : 0,
@@ -364,6 +364,11 @@ export function projectedPayoutCents(
   if (submission.payoutState === "released" || submission.payoutState === "clawed_back") {
     return submission.earningsCents;
   }
+  if (campaign.payModel === "per_post") {
+    if (submission.status === "rejected" || submission.fraudState === "upheld") return 0;
+    const room = remainingBudgetCents(campaign) + submission.reservedCents + submission.releasedCents;
+    return Math.min(campaign.maxPayoutPerSubmissionCents, Math.max(0, room));
+  }
   const earned = uncappedEarningsCents(qualifiedViewCount(submission, now), campaign);
   const room = remainingBudgetCents(campaign) + submission.reservedCents + submission.releasedCents;
   return Math.min(earned, Math.max(0, room));
@@ -446,6 +451,8 @@ export function clipperClipStatus(
         ? "Approved. The fraud hold ends before this moves to your available balance."
         : campaign.payModel === "pool"
           ? "Approved. The pot is split when the campaign ends. This amount is an estimate until then."
+          : campaign.payModel === "per_post"
+            ? "Approved. The flat fee is set aside until the fraud hold ends."
           : "Approved. Qualified views are set aside until the fraud hold ends.",
     };
   }

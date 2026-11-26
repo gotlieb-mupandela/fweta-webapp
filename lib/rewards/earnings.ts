@@ -98,9 +98,54 @@ export function markApprovedForPayout(sub: Submission, campaign: Campaign, nowMs
     sub.payoutState = "none";
     return;
   }
+  if (campaign.payModel === "per_post") {
+    // The fee does not grow with views, so the fraud hold starts at approval.
+    sub.earningUntil = atIso(nowMs);
+    sub.holdUntil = atIso(nowMs + FRAUD_HOLD_MS);
+    sub.payoutState = "reserved";
+    return;
+  }
   sub.earningUntil = atIso(earnEnd);
   sub.holdUntil = atIso(earnEnd + FRAUD_HOLD_MS);
   sub.payoutState = "reserved";
+}
+
+/**
+ * Per post: set aside the flat fee (maxPayoutPerSubmissionCents) once per approved clip.
+ * Pays what budget is left if less than the fee remains. Safe to call again: it only
+ * tops up to the fee and never pays a clip twice.
+ */
+export function reservePostFee(store: DatabaseStore, sub: Submission, camp: Campaign, nowMs: number): number {
+  if (camp.payModel !== "per_post" || sub.status !== "approved") return 0;
+  if (sub.payoutState === "released" || sub.payoutState === "clawed_back" || sub.fraudState === "upheld") return 0;
+  if (camp.status !== "active" || !campaignWindowOpen(camp, nowMs)) return 0;
+  const already = alreadyPaidCents(store, sub);
+  const room = Math.max(0, camp.budgetTotalCents - camp.budgetSpentCents);
+  const delta = Math.min(Math.max(0, camp.maxPayoutPerSubmissionCents - already), room);
+  const at = atIso(nowMs);
+  if (delta > 0) {
+    applyWalletDelta(store, {
+      userId: sub.clipperId,
+      availableDelta: 0,
+      pendingDelta: delta,
+      type: "credit",
+      reason: `Set aside for approved post, ${camp.title}`,
+      referenceType: "campaign_reserve",
+      referenceId: sub.id,
+    });
+    sub.reservedCents += delta;
+    syncEarnings(sub);
+    camp.budgetSpentCents += delta;
+    rememberFeeCharge(camp, delta);
+    sub.updatedAt = at;
+    camp.updatedAt = at;
+  }
+  if (sub.reservedCents > 0 && sub.payoutState === "reserved") sub.payoutState = "holding";
+  if (camp.budgetSpentCents >= camp.budgetTotalCents && camp.status === "active") {
+    camp.status = "completed";
+    camp.updatedAt = at;
+  }
+  return delta;
 }
 
 function reduceSetAside(
@@ -214,6 +259,7 @@ export function applyConfirmedViews(
     const capped = sub.payableViews < camp.minViews ? 0 : uncappedEarningsCents(sub.payableViews, camp);
     if (canIncrease || capped < already) accrueCpm(store, sub, camp, nowMs);
   }
+  if (camp.payModel === "per_post") reservePostFee(store, sub, camp, nowMs);
   if (camp.payModel === "pool" || camp.budgetSpentCents >= camp.budgetTotalCents || camp.status === "completed") {
     finalizeCampaign(store, camp, nowMs);
   }
@@ -315,7 +361,9 @@ export function settleSubmission(
     campaignWindowOpen(camp, nowMs) &&
     (earningUntilMs == null || nowMs < earningUntilMs);
 
-  if (inWindow) {
+  if (camp.payModel === "per_post" && sub.payoutState === "reserved") {
+    result.reserved = reservePostFee(store, sub, camp, nowMs);
+  } else if (inWindow) {
     result.reserved = accrueCpm(store, sub, camp, nowMs);
   } else if (camp.payModel === "cpm" && (sub.payoutState === "reserved" || sub.payoutState === "none")) {
     if (sub.baselineViews != null) {

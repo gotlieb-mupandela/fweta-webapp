@@ -7,6 +7,14 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/card";
 import { getSession } from "@/lib/auth/session";
 
+/** Links that only make sense for someone who posts and gets paid. */
+const CREATOR_ONLY = new Set([
+  "/dashboard/settings/accounts",
+  "/dashboard/settings/verification",
+  "/dashboard/settings/payout",
+  "/dashboard/settings/withdraw",
+]);
+
 const LINKS = [
   { href: "/dashboard/settings/profile", label: "Profile", desc: "Photo, display name, and bio" },
   { href: "/dashboard/settings/roles", label: "Roles", desc: "Choose which dashboards this login can open" },
@@ -24,12 +32,15 @@ const LINKS = [
 export default async function SettingsPage() {
   const session = await getSession();
   if (!session) redirect("/login");
+  if (session.primaryRole === "brand") redirect("/dashboard/settings/profile");
+  const creator = session.roles.includes("clipper") || session.roles.includes("influencer");
+  const links = creator ? LINKS : LINKS.filter((l) => !CREATOR_ONLY.has(l.href));
 
   return (
     <div className="dash-stack">
       <PageHeader title="Settings" description={`Signed in as ${session.email}`} />
       <ul className="space-y-2.5">
-        {LINKS.map((l) => (
+        {links.map((l) => (
           <li key={l.href}>
             <Link href={l.href} className="list-row">
               <div className="min-w-0">

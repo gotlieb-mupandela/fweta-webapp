@@ -44,7 +44,13 @@ export async function GET(request: Request) {
       jsonBlobLoad: diag.jsonBlobLoadOk ? "ok" : diag.jsonBlobLoadError,
       jsonBlobSave: diag.jsonBlobSaveOk ? "ok" : diag.jsonBlobSaveError,
       relationalLoad: diag.relationalLoadOk ? "ok" : diag.relationalLoadError,
+      tableMirror: !diag.mirror.installed
+        ? "not installed (apply 20261126130000_relational_mirror.sql)"
+        : diag.mirror.inSync
+          ? "ok"
+          : `behind: document ${diag.mirror.documentRevision}, tables ${diag.mirror.mirrorRevision}. ${diag.mirror.lastError ?? ""} Run select fweta_data.resync();`.trim(),
     },
+    mirror: diag.mirror,
     hint:
       !diag.jsonBlobSaveOk
         ? "JSON save failed. Run supabase/migrations/20260829140000_fweta_app_store.sql and verify SUPABASE_SERVICE_ROLE_KEY is the SECRET key (not publishable)."

@@ -1,5 +1,12 @@
 "use server";
 
+import {
+  notifyDepositConfirmed,
+  notifyWithdrawalPaid,
+  notifyWithdrawalRejected,
+  notifyWithdrawalRequested,
+} from "@/lib/notifications/events";
+import { safeNotify } from "@/lib/notifications/safe";
 import { revalidatePath } from "next/cache";
 
 import { getSession, requireSession } from "@/lib/auth/session";
@@ -210,6 +217,7 @@ export async function requestWithdrawalAction(raw: unknown) {
   revalidatePath("/dashboard/settings/wallet");
   revalidatePath("/dashboard/clipper/earnings");
   revalidatePath("/dashboard/admin/withdrawals");
+  await safeNotify("withdrawal.requested", () => notifyWithdrawalRequested(req.id));
   return { ok: true as const, id: req.id };
 }
 
@@ -279,6 +287,7 @@ export async function markWithdrawalPaidAction(
   }
 
   revalidatePath("/dashboard/admin/withdrawals");
+  await safeNotify("withdrawal.paid", () => notifyWithdrawalPaid(id));
   return { ok: true as const };
 }
 
@@ -318,6 +327,7 @@ export async function rejectWithdrawalAction(id: string, note?: string) {
   }
 
   revalidatePath("/dashboard/admin/withdrawals");
+  await safeNotify("withdrawal.rejected", () => notifyWithdrawalRejected(id));
   return { ok: true as const };
 }
 
@@ -405,6 +415,7 @@ export async function confirmBrandDepositAction(id: string, bankReference?: stri
   revalidatePath("/dashboard/brand/deposits");
   revalidatePath("/dashboard/brand");
   revalidatePath("/dashboard/settings/wallet");
+  await safeNotify("deposit.confirmed", () => notifyDepositConfirmed(id));
   return { ok: true as const };
 }
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { campaignRateLabel } from "@/lib/campaigns/pay-model";
 import { redirect } from "next/navigation";
 
 import { listClipperSubmissions } from "@/app/actions/submissions";
@@ -85,8 +86,12 @@ export default async function ClipperCampaignsPage({
                         <Badge>{c.category}</Badge>
                       </div>
                       <p className="mt-3 text-sm text-foreground">
-                        CPM {formatMoney(c.cpmCents)}
-                        <span className="text-muted"> · </span>Max {formatMoney(c.maxPayoutPerSubmissionCents)}
+                        {campaignRateLabel(c)}
+                        {c.payModel === "per_post" ? null : (
+                          <>
+                            <span className="text-muted"> · </span>Max {formatMoney(c.maxPayoutPerSubmissionCents)}
+                          </>
+                        )}
                         <span className="text-muted"> · </span>Left {formatMoney(remaining)}
                       </p>
                       <p className="mt-1.5 text-xs text-muted">
