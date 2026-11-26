@@ -17,7 +17,7 @@ const CREATOR_ONLY = new Set([
 
 const LINKS = [
   { href: "/dashboard/settings/profile", label: "Profile", desc: "Photo, display name, and bio" },
-  { href: "/dashboard/settings/roles", label: "Roles", desc: "Choose which dashboards this login can open" },
+  { href: "/dashboard/settings/roles", label: "Roles & workspaces", desc: "Switch dashboard or brand, and choose your roles" },
   { href: "/dashboard/settings/accounts", label: "Connected accounts", desc: "Profiles you post from, plus the bio code" },
   { href: "/dashboard/settings/verification", label: "Bio code", desc: "Request a code and paste it into a social bio" },
   { href: "/dashboard/settings/notifications", label: "Email preferences", desc: "Which messages leave the app" },

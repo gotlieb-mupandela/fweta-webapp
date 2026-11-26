@@ -14,6 +14,7 @@ export const BRAND_SETTINGS: SettingsSection[] = [
     label: "General",
     links: [
       { href: "/dashboard/settings/profile", label: "Profile" },
+      { href: "/dashboard/settings/roles", label: "Roles & workspaces" },
       { href: "/dashboard/brand/directory", label: "Business page" },
       { href: "/dashboard/brand/team", label: "Team" },
     ],
@@ -23,7 +24,6 @@ export const BRAND_SETTINGS: SettingsSection[] = [
     links: [
       { href: "/dashboard/settings/security", label: "Security" },
       { href: "/dashboard/settings/notifications", label: "Email preferences" },
-      { href: "/dashboard/settings/roles", label: "Roles" },
     ],
   },
 ];

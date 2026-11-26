@@ -6,20 +6,17 @@ import { useState } from "react";
 import { Menu, X } from "lucide-react";
 
 import { Logo } from "@/components/brand/logo";
-import { RoleSwitcher } from "@/components/dashboard/role-switcher";
 import { AvatarCircle } from "@/components/ui/avatar-circle";
-import { WorkspaceSwitcher, type WorkspaceOption } from "@/components/onboarding/workspace-switcher";
+import type { WorkspaceOption } from "@/components/onboarding/workspace-switcher";
 import { ROLE_NAV, findActiveNav, navItemsFor } from "@/lib/dashboard/nav";
 import { cn } from "@/lib/utils";
 import type { UserRole } from "@/types/enums";
 
+/** Role and brand workspace switching live in Settings, so the menu stays a plain list. */
 export function MobileMenu({
   role,
-  roles,
   displayName,
   avatarUrl = null,
-  workspaces = [],
-  activeWorkspaceId = null,
 }: {
   role: UserRole;
   roles: UserRole[];
@@ -67,12 +64,6 @@ export function MobileMenu({
             <div className="mb-4 flex items-center gap-3 px-1">
               <AvatarCircle src={avatarUrl} name={displayName} size="sm" />
               <p className="min-w-0 truncate text-sm font-medium">{displayName}</p>
-            </div>
-            <div className="mb-4 space-y-2">
-              <RoleSwitcher roles={roles} current={role} id="role-switcher-mobile" />
-              {role === "brand" ? (
-                <WorkspaceSwitcher workspaces={workspaces} activeId={activeWorkspaceId} />
-              ) : null}
             </div>
             {config.groups.map((group) => (
               <div key={group.label} className="mb-4">

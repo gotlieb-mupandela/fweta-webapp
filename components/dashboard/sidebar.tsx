@@ -6,9 +6,8 @@ import { LogOut } from "lucide-react";
 
 import { logoutAction } from "@/app/actions/auth";
 import { Logo } from "@/components/brand/logo";
-import { RoleSwitcher } from "@/components/dashboard/role-switcher";
 import { AvatarCircle } from "@/components/ui/avatar-circle";
-import { WorkspaceSwitcher, type WorkspaceOption } from "@/components/onboarding/workspace-switcher";
+import type { WorkspaceOption } from "@/components/onboarding/workspace-switcher";
 import { Button } from "@/components/ui/button";
 import { ROLE_NAV, findActiveNav, navItemsFor, type NavItem } from "@/lib/dashboard/nav";
 import { cleanDisplayName } from "@/lib/text/display-name";
@@ -38,13 +37,11 @@ function SidebarLink({ item, active }: { item: NavItem; active: boolean }) {
   );
 }
 
+/** Role and brand workspace switching live in Settings, so the sidebar stays a plain menu. */
 export function DashboardSidebar({
   role,
-  roles,
   displayName,
   avatarUrl = null,
-  workspaces = [],
-  activeWorkspaceId = null,
 }: {
   role: UserRole;
   roles: UserRole[];
@@ -61,16 +58,8 @@ export function DashboardSidebar({
   return (
     <aside className="hidden w-64 shrink-0 bg-white shadow-[1px_0_0_0_color-mix(in_srgb,var(--border)_70%,transparent)] md:block">
       <div className="sticky top-0 flex h-dvh flex-col overflow-hidden">
-      <div className="flex h-16 items-center px-5">
+      <div className="flex h-16 items-center px-5 mb-2">
         <Logo href="/dashboard" size="sm" />
-      </div>
-
-      <div className="space-y-2 px-4 pb-5">
-        <p className="eyebrow px-1">Role</p>
-        <RoleSwitcher roles={roles} current={role} />
-        {role === "brand" ? (
-          <WorkspaceSwitcher workspaces={workspaces} activeId={activeWorkspaceId} />
-        ) : null}
       </div>
 
       <nav aria-label="Dashboard" className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-3 pb-4">

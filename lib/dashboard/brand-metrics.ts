@@ -236,7 +236,8 @@ export function brandMetrics(input: {
     range: input.range,
     views: totalViews,
     spendCents: Math.max(0, totalSpend),
-    effectiveCpmCents: totalViews > 0 ? Math.round((Math.max(0, totalSpend) * 1000) / totalViews) : null,
+    // Pool campaigns pay at the close, so views can arrive before any spend.
+    effectiveCpmCents: totalViews > 0 && totalSpend > 0 ? Math.round((totalSpend * 1000) / totalViews) : null,
     overdelivery: totalPaidFor > 0 ? (cpmViews - totalPaidFor) / totalPaidFor : null,
     campaigns,
     clippers: [...perClipper.values()].sort((a, b) => b.views - a.views),

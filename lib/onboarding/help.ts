@@ -18,7 +18,7 @@ export const HELP_ARTICLES: HelpArticle[] = [
     group: "Getting started",
     question: "Can one login be both a brand and a creator?",
     answer:
-      "Yes. Add both roles in Settings, then use the role switcher in the sidebar. Brand tools and creator tools stay separate, and you can move between them without a second login.",
+      "Yes. Add both roles in Settings, then switch dashboards under Settings, Roles & workspaces. Brand tools and creator tools stay separate, and you can move between them without a second login.",
   },
   {
     id: "setup",

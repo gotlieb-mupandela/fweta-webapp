@@ -685,7 +685,7 @@ const TITLE_OVERRIDES: Record<string, string> = {
   "/dashboard/notifications": "Notifications",
   "/dashboard/settings": "Settings",
   "/dashboard/settings/profile": "Profile",
-  "/dashboard/settings/roles": "Roles",
+  "/dashboard/settings/roles": "Roles & workspaces",
   "/dashboard/settings/notifications": "Notifications",
   "/dashboard/settings/security": "Security",
   "/dashboard/settings/wallet": "Wallet",
