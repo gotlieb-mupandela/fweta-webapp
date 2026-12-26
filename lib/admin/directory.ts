@@ -1,4 +1,5 @@
 import type { DatabaseStore } from "@/lib/db/types";
+import { isTestOrDemoAccount } from "@/lib/public/creators";
 import { displaySocialUrl, visibleSocial } from "@/lib/social/profile-url";
 import type { SocialPlatform } from "@/types/enums";
 
@@ -28,6 +29,8 @@ export type AdminDirectoryRow = {
   pendingCents: number;
   suspended: boolean;
   avatarUrl: string | null;
+  verified: boolean;
+  isTest: boolean;
 };
 
 type LooseAccount = {
@@ -139,8 +142,48 @@ export function buildDirectory(store: DatabaseStore): AdminDirectoryRow[] {
         pendingCents: wallet?.pendingCents ?? 0,
         suspended: profile.suspended,
         avatarUrl: profile.avatarUrl,
+        verified:
+          mine.some((account) => account.status === "verified") ||
+          codeStatus === "verified" ||
+          (record.kyc as { status?: string } | undefined)?.status === "verified",
+        isTest: isTestOrDemoAccount({ email: profile.email, displayName: profile.displayName }),
       };
     });
+}
+
+export type DirectorySummary = {
+  total: number;
+  testAccounts: number;
+  realUsers: number;
+  new7d: number;
+  new30d: number;
+  verified: number;
+  suspended: number;
+  walletAvailableCents: number;
+  walletPendingCents: number;
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Counts after the total leave out test and demo accounts, so they describe real people.
+export function summarizeDirectory(rows: AdminDirectoryRow[], now: Date = new Date()): DirectorySummary {
+  const real = rows.filter((row) => !row.isTest);
+  const joinedWithin = (days: number) =>
+    real.filter((row) => {
+      const joined = new Date(row.joinedAt).getTime();
+      return !Number.isNaN(joined) && now.getTime() - joined <= days * DAY_MS;
+    }).length;
+  return {
+    total: rows.length,
+    testAccounts: rows.length - real.length,
+    realUsers: real.length,
+    new7d: joinedWithin(7),
+    new30d: joinedWithin(30),
+    verified: real.filter((row) => row.verified).length,
+    suspended: real.filter((row) => row.suspended).length,
+    walletAvailableCents: real.reduce((sum, row) => sum + row.availableCents, 0),
+    walletPendingCents: real.reduce((sum, row) => sum + row.pendingCents, 0),
+  };
 }
 
 export function filterDirectory(rows: AdminDirectoryRow[], tab: UserTab, query: string): AdminDirectoryRow[] {

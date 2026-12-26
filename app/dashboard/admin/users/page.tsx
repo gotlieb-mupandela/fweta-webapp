@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { UserSuspendButton } from "@/components/forms/user-suspend-button";
-import { Badge, EmptyState, PageHeader } from "@/components/ui/card";
+import { Badge, EmptyState, PageHeader, Stat, StatGrid } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { getSession } from "@/lib/auth/session";
 import { readStore } from "@/lib/db/store";
@@ -11,6 +11,7 @@ import {
   buildDirectory,
   filterDirectory,
   isUserTab,
+  summarizeDirectory,
   type UserTab,
 } from "@/lib/admin/directory";
 import { formatMoney, formatNumber } from "@/lib/utils";
@@ -35,6 +36,9 @@ export default async function AdminUsersPage({
   const store = await readStore();
   const all = buildDirectory(store);
   const rows = filterDirectory(all, tab, query);
+  const summary = summarizeDirectory(all);
+  const percent = (part: number) =>
+    summary.realUsers === 0 ? "0%" : `${Math.round((part / summary.realUsers) * 100)}%`;
   const exportHref = `/dashboard/admin/users/export?tab=${tab}${query ? `&q=${encodeURIComponent(query)}` : ""}`;
 
   return (
@@ -50,6 +54,29 @@ export default async function AdminUsersPage({
           </a>
         }
       />
+
+      <StatGrid>
+        <Stat
+          label="Real users"
+          value={formatNumber(summary.realUsers)}
+          hint={`${formatNumber(summary.total)} accounts, ${formatNumber(summary.testAccounts)} test or demo left out`}
+        />
+        <Stat
+          label="New in 30 days"
+          value={formatNumber(summary.new30d)}
+          hint={`${formatNumber(summary.new7d)} in the last 7 days`}
+        />
+        <Stat
+          label="Verified"
+          value={formatNumber(summary.verified)}
+          hint={`${percent(summary.verified)} of real users · ${formatNumber(summary.suspended)} suspended`}
+        />
+        <Stat
+          label="Wallet balances"
+          value={formatMoney(summary.walletAvailableCents)}
+          hint={`${formatMoney(summary.walletPendingCents)} pending`}
+        />
+      </StatGrid>
 
       <div className="flex flex-col gap-3">
         <nav aria-label="User groups" className="flex flex-wrap gap-2">
